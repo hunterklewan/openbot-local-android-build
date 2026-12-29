@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 assert.equal(Bun.version,"1.4.2");
 assert.equal(process.platform,"android");
 const root=process.env.OPENBOT_PROBE_ROOT;
-assert(root&&root.startsWith("/data/local/tmp/openbot-agentservice-ci/"),"isolated emulator path required");
+assert(root&&root.endsWith("/ai.openbot.runtimeprobe/files/probe-root"),"dedicated app-private probe path required");
 const tmp=await mkdtemp(join(root,"run-"));await chmod(tmp,0o700);
 const home=join(tmp,"home"),data=join(tmp,"data"),workspace=join(tmp,"OpenBot");
 for(const p of [home,data,workspace,join(tmp,"cache"),join(tmp,"config"),join(tmp,"tmp")])await mkdir(p,{recursive:true,mode:0o700});
