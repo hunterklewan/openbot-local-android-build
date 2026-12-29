@@ -1,0 +1,42 @@
+name: Deliver V6.1 verified APK directly
+on:
+  push:
+    branches: [openbot-v61-apk-only]
+    paths: ['.github/workflows/openbot-v61-apk-only.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  direct-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download existing verified V6.1 artifact, no rebuild
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/hunterklewan/openbot-local-android-build/actions/artifacts/18168629744/zip -o v61.zip
+          echo 'b5bafa376996d1d5556240d26125e9d22047901dc1aed4dd25fc03e57f4c541e  v61.zip' | sha256sum -c -
+          mkdir verified
+          unzip -q v61.zip -d verified
+          cd verified
+          sha256sum -c SHA256SUMS.txt
+          sha256sum OpenBot-Local-V6.1-Official-Dock-arm64.apk
+          bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$bt/apksigner" verify --verbose --print-certs OpenBot-Local-V6.1-Official-Dock-arm64.apk | tee cert.txt
+          grep -F fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c cert.txt
+          "$bt/aapt" dump badging OpenBot-Local-V6.1-Official-Dock-arm64.apk | tee badging.txt
+          grep -F "package: name='run.openbot.mobile.termux' versionCode='8' versionName='1.5.2'" badging.txt
+          grep -F "native-code: 'arm64-v8a'" badging.txt
+          ! grep -q application-debuggable badging.txt
+          test "$(unzip -p OpenBot-Local-V6.1-Official-Dock-arm64.apk assets/openbot-dock/UPSTREAM_COMMIT | tr -d '\r\n')" = e848bffcb353eb56b72a88acd79bd9b37378c5ec
+          unzip -l OpenBot-Local-V6.1-Official-Dock-arm64.apk assets/openbot-dock/index.html
+      - name: Upload APK file directly without ZIP
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: verified/OpenBot-Local-V6.1-Official-Dock-arm64.apk
+          archive: false
+          retention-days: 1
+          if-no-files-found: error

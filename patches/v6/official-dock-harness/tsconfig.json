@@ -1,5 +1,0 @@
-{
-  "extends":"../tsconfig.base.json",
-  "compilerOptions":{"jsx":"preserve","jsxImportSource":"@solidjs/web","types":["vite/client"]},
-  "include":["entry.tsx","protocol.ts","vite.config.ts"]
-}
