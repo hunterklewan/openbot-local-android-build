@@ -1,0 +1,9 @@
+/* Host canvas only. Official AgentDock and all its motion/style files remain unmodified. */
+html,body,#root{margin:0!important;padding:0!important;width:100%;height:100%;overflow:hidden;background:transparent!important}
+body{overscroll-behavior:none}
+.dock-host-status,.dock-overlay-hint{
+  position:absolute;top:4px;left:5px;right:5px;z-index:1;pointer-events:none;
+  color:var(--openbot-text-muted,#888);font:10px/1.2 system-ui,sans-serif;text-align:center;
+}
+.dock-host-status:not([data-show]){display:none}
+.dock-overlay-hint{top:auto;bottom:3px}
