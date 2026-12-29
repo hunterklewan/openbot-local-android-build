@@ -47,11 +47,27 @@ def main():
     if root.tag!="manifest":die("unexpected manifest root")
     app_el=root.find("application")
     if app_el is None:die("application missing")
-    # Retain existing loopback-only networking; the overlay patch must never widen it.
-    if app_el.get(A("networkSecurityConfig"))!="@xml/openbot_network_security_config":
-        die("expected existing OpenBot loopback-only network security config")
+    # Expo prebuild may not generate a resource for this local variant. Install an
+    # explicit loopback-only policy in the *generated build* when absent. Never
+    # overwrite an existing unknown policy or permit remote cleartext.
+    expected="@xml/openbot_network_security_config"
     config_path=app/"res"/"xml"/"openbot_network_security_config.xml"
-    config=ET.parse(config_path).getroot()
+    resource=app_el.get(A("networkSecurityConfig"))
+    create_config=resource is None and not config_path.exists()
+    if create_config:
+        config=ET.fromstring("""<network-security-config>
+          <base-config cleartextTrafficPermitted="false"/>
+          <domain-config cleartextTrafficPermitted="true">
+            <domain includeSubdomains="false">127.0.0.1</domain>
+            <domain includeSubdomains="false">localhost</domain>
+          </domain-config>
+        </network-security-config>""")
+        app_el.set(A("networkSecurityConfig"),expected)
+        app_el.set(A("usesCleartextTraffic"),"false")
+    elif resource!=expected or not config_path.is_file():
+        die("conflicting OpenBot network security config; refusing to overwrite")
+    else:
+        config=ET.parse(config_path).getroot()
     if config.find("base-config") is None or config.find("base-config").get("cleartextTrafficPermitted")!="false":
         die("base cleartext policy must stay disabled")
     allowed={d.text.strip() for block in config.findall(".//domain-config") if block.get("cleartextTrafficPermitted")=="true"
@@ -88,6 +104,10 @@ def main():
         if existing.exists() and existing.read_bytes()!=(native/name).read_bytes():
             die("refusing to overwrite unknown native source: "+name)
     # All validations completed before writes; generated files only.
+    if create_config:
+        config_path.parent.mkdir(parents=True,exist_ok=True)
+        ET.indent(config,space="  ")
+        ET.ElementTree(config).write(config_path,encoding="utf-8",xml_declaration=True)
     target.mkdir(exist_ok=True)
     for name in names:shutil.copyfile(native/name,target/name)
     main.write_text(source,encoding="utf8")

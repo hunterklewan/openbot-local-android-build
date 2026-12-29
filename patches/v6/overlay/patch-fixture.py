@@ -74,4 +74,23 @@ with TemporaryDirectory() as name:
     failed=apply(bad)
     assert failed.returncode!=0
     assert before==(bad_app.read_bytes(),bad_manifest.read_bytes())
-    print("PASS: generate/register, least permissions, preserve network policy, idempotent, no unknown overwrite")
+    generated=root/"fresh-expo-android"
+    fresh_app,fresh_manifest,fresh_config=fixture(generated)
+    fresh_config.unlink()
+    t=ET.parse(fresh_manifest)
+    a=t.getroot().find("application")
+    a.attrib.pop(ANDROID+"networkSecurityConfig")
+    a.set(ANDROID+"usesCleartextTraffic","true")
+    t.write(fresh_manifest)
+    r=apply(generated)
+    assert r.returncode==0,r.stderr
+    a=ET.parse(fresh_manifest).getroot().find("application")
+    assert a.get(ANDROID+"networkSecurityConfig")=="@xml/openbot_network_security_config"
+    assert a.get(ANDROID+"usesCleartextTraffic")=="false"
+    cfg=ET.parse(fresh_config).getroot()
+    assert cfg.find("base-config").get("cleartextTrafficPermitted")=="false"
+    assert {d.text for d in cfg.findall(".//domain")}=={"127.0.0.1","localhost"}
+    before=(fresh_app.read_bytes(),fresh_manifest.read_bytes(),fresh_config.read_bytes())
+    assert apply(generated).returncode==0
+    assert before==(fresh_app.read_bytes(),fresh_manifest.read_bytes(),fresh_config.read_bytes())
+    print("PASS: fresh Expo network resource, loopback-only policy, generate/register, least permissions, idempotent, no unknown overwrite")

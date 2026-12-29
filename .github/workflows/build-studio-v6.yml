@@ -565,6 +565,7 @@ jobs:
       - name: Build exact official OpenBot desktop AgentDock and native overlay
         shell: bash
         run: |
+          # Fresh Expo output may omit the local-only network security resource; install or validate it before packaging.
           python patch-source/patches/v6/overlay/apply-overlay.py source/apps/mobile/android
           git init /tmp/openbot-dock-upstream
           git -C /tmp/openbot-dock-upstream remote add origin https://github.com/openbot-hub/openbot.git
