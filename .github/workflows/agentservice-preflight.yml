@@ -1,0 +1,66 @@
+name: Android real OpenBot AgentService preflight
+on:
+  push:
+    branches: [openbot-agentservice-preflight]
+    paths:
+      - '.github/workflows/agentservice-preflight.yml'
+      - 'ci/agentservice/**'
+permissions:
+  contents: read
+jobs:
+  android-agentservice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+      - name: Fetch exact public sources and disable providers in ephemeral CI fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init public-src
+          git -C public-src remote add origin https://github.com/Z43L/openbot-termux.git
+          git -C public-src fetch --depth=1 origin 95c1dac22dd75fc8df6334f0be843dadfc1e797f
+          git -C public-src checkout --detach FETCH_HEAD
+          test "$(git -C public-src rev-parse HEAD)" = 95c1dac22dd75fc8df6334f0be843dadfc1e797f
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("public-src/src/termux/main.ts")
+          s=p.read_text()
+          old='new AgentService({ store: agents, mailbox, browser: new DisabledBrowserHost() });'
+          assert s.count(old)==1
+          s='import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";\n'+s.replace(old,'new AgentService({ store: agents, mailbox, browser: new DisabledBrowserHost(), offProviders: AGENT_PROVIDERS });')
+          p.write_text(s)
+          PY
+          cd public-src
+          bun install --frozen-lockfile --ignore-scripts
+          mkdir -p ../payload
+          bun build --target=bun src/termux/main.ts --outfile ../payload/agentservice.js
+          ls -lh ../payload
+      - name: Download pinned official x64 Android Bun
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 2 https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64-android-baseline.zip -o runtime.zip
+          echo 'fe36d8d4795e0eadc22fb6696d44d168491c2e5b9b7cbb12b8c96b0c0c40a4f9  runtime.zip' | sha256sum -c -
+          unzip -q runtime.zip -d runtime
+          bun_path="$(find runtime -type f -name bun | head -1)"
+          test -n "$bun_path"
+          cp "$bun_path" runtime-bun
+          readelf -l runtime-bun | grep '/system/bin/linker64'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Boot and authenticate real AgentService offline
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/agentservice/run.sh
