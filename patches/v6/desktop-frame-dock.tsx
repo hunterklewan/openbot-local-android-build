@@ -75,7 +75,7 @@ export function DesktopFrameDock({children,enabled}:PropsWithChildren<{enabled:b
       {server.kind==="termux"?press("Dock",()=>setOverlay(true)):null}
       {press(metrics.showColumn&&expanded?"Dock avatars":"All agents",()=>metrics.showColumn?setExpanded(v=>!v):setDrawer(true))}
     </View>:null}
-    <View style={{flex:1,minHeight:0,paddingRight:visible&&!(metrics.showColumn&&expanded)?72:0}}>{children}</View>
+    <View style={{flex:1,minHeight:0,paddingRight:visible&&!(metrics.showColumn&&expanded)?96:0}}>{children}</View>
    </View>
    {visible&&metrics.showColumn&&expanded?<Animated.View entering={reduce?undefined:FadeIn.duration(120)} exiting={reduce?undefined:FadeOut.duration(100)} style={{width:metrics.dockWidth,borderLeftWidth:StyleSheet.hairlineWidth,borderColor:p.border}}>{dock}</Animated.View>:visible?<OfficialDockWeb agents={agents} channels={groups} serverId={server.id} serverKind={server.kind} ready={ready} onOpenAgent={openAgent} onOpenGroup={openGroup} openMore={()=>metrics.showColumn?setExpanded(true):setDrawer(true)} height={measuredHeight||windowHeight} width={width}/>:null}
    <Modal visible={visible&&!metrics.showColumn&&drawer} transparent animationType={reduce?"none":"fade"} onRequestClose={()=>setDrawer(false)}><View style={styles.backdrop}><Pressable accessibilityLabel="ปิด Dock" style={StyleSheet.absoluteFill} onPress={()=>setDrawer(false)}/><View style={{width:Math.min(windowWidth*.8,300),height:"100%",paddingTop:insets.top,backgroundColor:p.sidebar}}>{dock}</View></View></Modal>

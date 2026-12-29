@@ -31,6 +31,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -102,6 +103,7 @@ class OpenBotDockService: Service() {
     private var officialWeb:WebView?=null
     private var officialReady=false
     private var officialOpen=false
+    private var officialMenu=false
     private var officialSeatCount=3
     private var webSeats:org.json.JSONArray?=null
     private var lastWebData:String?=null
@@ -121,8 +123,10 @@ class OpenBotDockService: Service() {
     private fun screen():Pair<Int,Int> {
         return try {
             if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.R){
-                val bounds=manager.currentWindowMetrics.bounds
-                bounds.width() to bounds.height()
+                val metrics=manager.currentWindowMetrics
+                val bounds=metrics.bounds
+                val safe=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                (bounds.width()-safe.left-safe.right).coerceAtLeast(1) to (bounds.height()-safe.top-safe.bottom).coerceAtLeast(1)
             }else resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels
         }catch(_:Exception){resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels}
     }
@@ -212,7 +216,7 @@ class OpenBotDockService: Service() {
         val result=source.read()
         if(!DockState.enabled||DockState.source!==source||!permitted())return
         when(result){
-            is DockSource.Result.Ready->{DockState.webSnapshot=result.webSnapshot;DockState.snapshot=result.snapshot;DockState.sourceStatus="ready"}
+            is DockSource.Result.Ready->{DockState.webSnapshot=result.webSnapshot;DockState.snapshot=result.snapshot;DockState.sourceStatus=if(result.legacy)"legacy" else "ready"}
             DockSource.Result.Stale->{DockState.webSnapshot=null;DockState.snapshot=null;DockState.sourceStatus="stale"}
             DockSource.Result.Denied->{DockState.webSnapshot=null;DockState.snapshot=null;DockState.source=null;DockState.sourceStatus="auth"}
             DockSource.Result.Unsupported->{DockState.webSnapshot=null;DockState.snapshot=null;DockState.source=null;DockState.sourceStatus="unsupported"}
@@ -281,6 +285,7 @@ class OpenBotDockService: Service() {
                 when(type){
                     "ready"->{officialReady=true;pushOfficial(true)}
                     "openChanged"->{officialOpen=!event.isNull("seat");sizeOfficial()}
+                    "menu"->{officialMenu=event.optBoolean("open",false);sizeOfficial()}
                     "seats"->{
                         if(!officialReady||!currentFresh()||lastWebData==null)return@post
                         val seats=event.optJSONArray("seats")
@@ -296,7 +301,7 @@ class OpenBotDockService: Service() {
                     "hide"->{DockState.reset();hideWindow();stopSelf()}
                     "drag"->{
                         val phase=event.optString("phase")
-                        if(phase=="start"&&params!=null){dragActive=true;dragX=pointerX;dragY=pointerY;dragOriginX=params!!.x;dragOriginY=params!!.y}
+                        if(phase=="start"&&params!=null){dragActive=true;dragX=pointerX;dragY=pointerY;dragOriginX=if(dockRight)screen().first-params!!.width-params!!.x else params!!.x;dragOriginY=params!!.y;params!!.gravity=Gravity.TOP or Gravity.LEFT;params!!.x=dragOriginX}
                         else if(phase=="end"&&dragActive){dragActive=false;val layout=params; if(layout!=null){dockRight=layout.x+layout.width/2>=screen().first/2;officialY=layout.y};sizeOfficial();pushOfficial(true)}
                     }
                     // No send, prompt, model change, filesystem or arbitrary request in external overlay.
@@ -321,10 +326,11 @@ class OpenBotDockService: Service() {
         val view=window?:return
         val layout=params?:return
         val (w,h)=screen()
-        val desiredWidth=if(officialOpen)dp(470)else dp(72)
-        val desiredHeight=if(officialOpen)dp(620)else dp((20+officialSeatCount*54+44+40).coerceIn(150,520))
+        val desiredWidth=if(officialOpen)dp(478)else if(officialMenu)dp(400)else dp(96)
+        val desiredHeight=if(officialOpen||officialMenu)dp(640)else dp((20+officialSeatCount*54+44+96).coerceIn(200,600))
         layout.width=minOf(w,desiredWidth);layout.height=minOf(h-dp(8),desiredHeight).coerceAtLeast(dp(64))
-        layout.x=if(dockRight)(w-layout.width).coerceAtLeast(0)else 0
+        layout.gravity=Gravity.TOP or (if(dockRight)Gravity.RIGHT else Gravity.LEFT)
+        layout.x=0
         layout.y=(officialY?:((h-layout.height)/2)).coerceIn(0,(h-layout.height).coerceAtLeast(0))
         try{manager.updateViewLayout(view,layout)}catch(_:Exception){hideWindow();DockState.reset();stopSelf()}
     }
@@ -335,6 +341,9 @@ class OpenBotDockService: Service() {
             web.setLayerType(View.LAYER_TYPE_HARDWARE,null)
             web.settings.apply{
                 javaScriptEnabled=true
+                useWideViewPort=true
+                loadWithOverviewMode=false
+                textZoom=100
                 domStorageEnabled=false
                 allowFileAccess=false
                 allowContentAccess=false
@@ -376,9 +385,11 @@ class OpenBotDockService: Service() {
             val root=rowContainer(false)
             root.setBackgroundColor(Color.TRANSPARENT)
             root.addView(web,LinearLayout.LayoutParams(-1,-1))
-            val layout=WindowManager.LayoutParams(dp(72),dp(280),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                or WindowManager.LayoutParams.FLAG_SECURE, PixelFormat.TRANSLUCENT).apply{ gravity=Gravity.TOP or Gravity.LEFT }
+            // Alias-only status dock is safe to capture; real names retain secure-window protection.
+            val flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                (if(DockState.showNames) WindowManager.LayoutParams.FLAG_SECURE else 0)
+            val layout=WindowManager.LayoutParams(dp(96),dp(300),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                flags, PixelFormat.TRANSLUCENT).apply{ gravity=Gravity.TOP or Gravity.RIGHT }
             try{
                 manager.addView(root,layout);window=root;params=layout;officialWeb=web;officialOpen=false;officialReady=false;lastWebData=null
                 sizeOfficial();web.loadUrl(officialAsset);DockState.visible=true
@@ -398,12 +409,12 @@ class OpenBotDockService: Service() {
     private fun hideWindow(){
         window?.let{try{manager.removeViewImmediate(it)}catch(_:Exception){}}
         officialWeb?.let{try{it.removeJavascriptInterface("OpenBotNativeDock");it.stopLoading();it.destroy()}catch(_:Exception){}}
-        officialWeb=null;officialReady=false;officialOpen=false;lastWebData=null;dragActive=false
+        officialWeb=null;officialReady=false;officialOpen=false;officialMenu=false;lastWebData=null;dragActive=false
         window=null;params=null;DockState.visible=false
     }
     override fun onConfigurationChanged(newConfig:Configuration){
         super.onConfigurationChanged(newConfig)
-        if(window!=null)render()
+        if(window!=null){sizeOfficial();render()}
     }
     override fun onDestroy(){
         main.removeCallbacks(tick)

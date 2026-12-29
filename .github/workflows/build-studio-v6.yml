@@ -1,4 +1,4 @@
-name: Build OpenBot Local Android V6 Official Desktop Dock
+name: Build OpenBot Local Android V6.1 Dock and chat repair
 on:
   workflow_dispatch:
   push:
@@ -512,6 +512,7 @@ jobs:
           python patch-source/patches/v6/make-v6-installer.py source /tmp/openbot-v5-baseline /tmp/openbot-v5-source /tmp/apply-v6-backend.sh
           sh -n /tmp/apply-v6-backend.sh
           node --experimental-strip-types patch-source/patches/v6/dock-fixture.mjs
+          node --experimental-strip-types patch-source/patches/v6/dock-chat-fixture.mjs
           node --experimental-strip-types patch-source/patches/v6/official-motion-fixture.mjs
           node --experimental-strip-types patch-source/patches/v6/official-dock-harness/protocol-fixture.mjs
           python patch-source/patches/v6/overlay/patch-fixture.py
@@ -551,8 +552,8 @@ jobs:
           from pathlib import Path
           p=Path("app.json")
           d=json.loads(p.read_text())
-          d["expo"]["android"]["versionCode"]=7
-          d["expo"]["version"]="1.5.1"
+          d["expo"]["android"]["versionCode"]=8
+          d["expo"]["version"]="1.5.2"
           d["expo"]["orientation"]="default"
           for plugin in d["expo"]["plugins"]:
               if isinstance(plugin,list) and plugin[0]=="expo-build-properties":
@@ -610,7 +611,7 @@ jobs:
           bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$bt/apksigner" verify --verbose --print-certs "$apk"
           "$bt/aapt" dump badging "$apk" | tee /tmp/openbot-apk-badging.txt
-          grep -F "package: name='run.openbot.mobile.termux' versionCode='7'" /tmp/openbot-apk-badging.txt
+          grep -F "package: name='run.openbot.mobile.termux' versionCode='8'" /tmp/openbot-apk-badging.txt
           if grep -q "application-debuggable" /tmp/openbot-apk-badging.txt; then echo "Unexpected debuggable release"; exit 1; fi
           python - "$apk" <<'PY'
           import sys,zipfile
@@ -622,17 +623,17 @@ jobs:
               assert "assets/openbot-dock/UPSTREAM_COMMIT" in n, "Official source provenance missing"
           PY
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$apk" "$GITHUB_WORKSPACE/output/OpenBot-Local-V6-Official-Dock-arm64.apk"
+          cp "$apk" "$GITHUB_WORKSPACE/output/OpenBot-Local-V6.1-Official-Dock-arm64.apk"
           cp LICENSE NOTICE "$GITHUB_WORKSPACE/output/"
           cp /tmp/apply-v6-backend.sh "$GITHUB_WORKSPACE/output/"
           cp "$GITHUB_WORKSPACE/patch-source/patches/v6/README.md" "$GITHUB_WORKSPACE/output/V6-README.md"
           cp /tmp/openbot-apk-badging.txt "$GITHUB_WORKSPACE/output/"
           cd "$GITHUB_WORKSPACE/output"
-          sha256sum OpenBot-Local-V6-Official-Dock-arm64.apk apply-v6-backend.sh > SHA256SUMS.txt
+          sha256sum OpenBot-Local-V6.1-Official-Dock-arm64.apk apply-v6-backend.sh > SHA256SUMS.txt
       - name: Save test APK (not a public release)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: openbot-local-v6-official-dock
+          name: openbot-local-v61-official-dock
           path: output/
           if-no-files-found: error
           retention-days: 1

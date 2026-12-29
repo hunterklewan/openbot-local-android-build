@@ -18,7 +18,7 @@ const {chromium}=await import(pathToFileURL(join(upstream,"node_modules/playwrig
 const browser=await chromium.launch({executablePath:executable,headless:true,args:["--no-sandbox","--disable-dev-shm-usage","--enable-unsafe-swiftshader"]});
 const errors=[],requests=[];
 async function page(mode){
-  const context=await browser.newContext({viewport:{width:700,height:780},deviceScaleFactor:1});
+  const context=await browser.newContext({viewport:{width:96,height:380},deviceScaleFactor:2,isMobile:true,hasTouch:true});
   const page=await context.newPage();
   page.on("pageerror",error=>errors.push((error.stack??error.message).slice(0,650)));
   page.on("request",request=>{if(/^https?:/i.test(request.url()))requests.push(request.url().split("?")[0].slice(0,150));});
@@ -39,7 +39,11 @@ async function page(mode){
   await page.waitForFunction(()=>document.querySelectorAll(".agent-dock-seat-list .agent-dock-seat").length===2,{},{timeout:15000});
   assert.equal(await page.locator(".agent-dock-seat-list .agent-dock-seat").count(),2);
   assert.equal(await page.locator(".agent-dock-add").count(),1);
-  console.log("Rendered original rail:",mode);
+  const bounds=await page.locator(".agent-dock-seat-list .agent-dock-seat-button").first().boundingBox();
+  assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=96&&bounds.y>=0&&bounds.y+bounds.height<=380,"whole seat lies inside narrow phone viewport");
+  console.log("Rendered original rail in 96dp cursor-local viewport:",mode);
+  // Simulate the same expansion native WebView host performs.
+  await page.setViewportSize({width:478,height:640});
   if(process.env.DOCK_SCREENSHOT_DIR)await page.screenshot({path:join(process.env.DOCK_SCREENSHOT_DIR,mode+"-rail.png")});
   await page.getByRole("button",{name:"Chat with Fixture Agent",exact:true}).click({timeout:10000});
   await page.waitForFunction(()=>window.fixtureEvents.some(e=>e.type==="openChanged"&&e.seat?.id==="fixture-a"),{},{timeout:10000});
@@ -49,7 +53,10 @@ async function page(mode){
     assert.equal(await page.getByText("Local browser fixture only",{exact:true}).count(),0);
     await page.evaluate(()=>window.OpenBotDockHost.close());
     await page.waitForFunction(()=>!document.querySelector(".agent-dock-panel[data-open]"),{},{timeout:10000});
+    await page.setViewportSize({width:96,height:380});
     await page.locator(".agent-dock-add").click({timeout:10000});
+    await page.waitForFunction(()=>window.fixtureEvents.some(e=>e.type==="menu"&&e.open),{},{timeout:10000});
+    await page.setViewportSize({width:400,height:640});
     await page.getByText("Fixture Second",{exact:true}).click({timeout:10000});
     await page.waitForFunction(()=>document.querySelectorAll(".agent-dock-seat-list .agent-dock-seat").length===3,{},{timeout:10000});
     assert.ok(await page.evaluate(()=>window.fixtureEvents.some(e=>e.type==="seats"&&e.seats.some(s=>s.id==="fixture-b"))));
@@ -64,6 +71,13 @@ async function page(mode){
     console.log("Reconnect restored the original three local seats");
   } else {
     await page.getByText("Local browser fixture only",{exact:true}).waitFor({timeout:10000});
+    await page.evaluate(()=>window.OpenBotDockHost.applySnapshot({...window.fixtureSnapshot,observedAtMs:Date.now(),
+      chats:[{...window.fixtureSnapshot.chats[0],messages:[{...window.fixtureSnapshot.chats[0].messages[0],body:"Streamed new bot text"}]}]}));
+    await page.getByText("Streamed new bot text",{exact:true}).waitFor({timeout:10000});
+    await page.setViewportSize({width:360,height:480});
+    const panel=await page.locator(".agent-dock-panel[data-open]").boundingBox();
+    assert.ok(panel&&panel.x>=-2&&panel.x+panel.width<=362&&panel.y>=-2&&panel.y+panel.height<=482,"open panel fits small phone");
+    await page.setViewportSize({width:478,height:640});
     // Only a trusted UI click on the real official composer may reach the mock host.
     await page.locator(".agent-dock-panel [contenteditable=true]").fill("Fixture explicit send");
     await page.locator(".agent-dock-panel button[type=submit]").click({timeout:10000});

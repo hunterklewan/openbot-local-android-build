@@ -7,3 +7,7 @@ body{overscroll-behavior:none}
 }
 .dock-host-status:not([data-show]){display:none}
 .dock-overlay-hint{top:auto;bottom:3px}
+
+/* Scale only the open chat stage when the Android host is smaller than the desktop panel.
+   The closed 64px rail preserves the original 44px touch targets. */
+html[data-panel-open="true"] .agent-dock { zoom:var(--dock-scale,1); }

@@ -104,7 +104,7 @@ function App(){
   }
   function openChanged(seat:SeatRef|null){
     const known=seat&&knownSeat(snapshot(),seat)?seat:null;
-    setOpen(known);post({type:"openChanged",seat:known});
+    setOpen(known);document.documentElement.dataset.panelOpen=known?"true":"false";post({type:"openChanged",seat:known});
   }
   function captureGesture(event:Event){
     if(!event.isTrusted||!(event.target instanceof Element)||!event.target.closest(".agent-dock-panel"))return;
@@ -146,6 +146,18 @@ function App(){
     document.addEventListener("click",captureGesture,true);
     document.addEventListener("keydown",captureGesture,true);
     const interval=window.setInterval(()=>setClock(Date.now()),1000);
+    // The official desktop popup is portalled into the body. Its host window must expand
+    // before the popup is usable on Android, then shrink when it closes.
+    let lastMenu=false;
+    const setScale=()=>document.documentElement.style.setProperty("--dock-scale",String(Math.min(1,Math.max(.45,window.innerWidth/462),Math.max(.45,window.innerHeight/560))));
+    setScale();window.addEventListener("resize",setScale);
+    const syncMenu=()=>{
+      const trigger=document.querySelector(".agent-dock-add");
+      const menu=Boolean(trigger?.getAttribute("aria-expanded")==="true"||document.querySelector(".agent-dock-add-menu[data-expanded]"));
+      if(menu!==lastMenu){lastMenu=menu;post({type:"menu",open:menu});}
+    };
+    const menus=new MutationObserver(syncMenu);
+    menus.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["aria-expanded","data-expanded"]});
     window.OpenBotDockHost=Object.freeze({
       applySnapshot(raw:unknown){
         const next=sanitizeSnapshot(raw);
@@ -159,11 +171,13 @@ function App(){
         const online=isFresh(next,Date.now());
         // Disconnected host snapshots intentionally omit private names and chat; keep local
         // pin references until real data returns, without persisting an empty transient list.
-        const visible=online?next:{...next,agents:[],channels:[],chats:[]};
+        const visible=online?next:next.mode==="in-app"
+          ?{...next,agents:next.agents.map(x=>({...x,state:"unknown" as const})),channels:next.channels.map(x=>({...x,state:"unknown" as const}))}
+          :{...next,agents:[],channels:[],chats:[]};
         setSnapshot(visible);setClock(Date.now());setSide(next.side);
         document.documentElement.dataset.openbotColorScheme=next.colorScheme;
         document.documentElement.dataset.dockMode=next.mode;
-        if(online&&(next.agents.length||next.channels.length)){
+        if((online||next.mode==="in-app")&&(next.agents.length||next.channels.length)){
           if(!initialized){initialized=true;setSelected(defaultSeats(next));}
           else setSelected(old=>old.filter(ref=>knownSeat(next,ref)));
         }
@@ -183,6 +197,7 @@ function App(){
     return ()=>{
       document.removeEventListener("click",captureGesture,true);document.removeEventListener("keydown",captureGesture,true);
       window.clearInterval(interval);
+      menus.disconnect();window.removeEventListener("resize",setScale);
       for(const record of pending.values()){window.clearTimeout(record.timer);record.resolve({error:"Dock closed. Check the full app."});}
       pending.clear();
       delete window.OpenBotDockHost;

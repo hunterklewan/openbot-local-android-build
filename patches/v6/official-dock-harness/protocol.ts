@@ -14,6 +14,7 @@ export type DockSnapshot = {
 };
 export type DockEvent =
   | {type:"ready"}
+  | {type:"menu";open:boolean}
   | {type:"seats";seats:SeatRef[]}
   | {type:"openInMain";seat:SeatRef}
   | {type:"openChanged";seat:SeatRef|null}

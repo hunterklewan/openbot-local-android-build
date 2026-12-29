@@ -32,7 +32,7 @@ edit("src/termux/main.ts",[
  ('import { createInfGateway } from "./inf-gateway";','import { createInfGateway } from "./inf-gateway";\nimport { buildDockStatus } from "./dock-status";'),
  ('  if (path.startsWith("/api/inf/")) {','  if (request.method === "GET" && path === "/api/dock/status") {\n    // Local owner Bearer already verified. Expose ONLY the sanitized runtime projection.\n    const showNames = new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get("names") === "1";\n    const snapshot = state.service.getRuntimeSnapshot();\n    const groups = state.service.channels.store.list("termux-local-owner");\n    writeJson(response, 200, buildDockStatus(snapshot, groups, showNames));\n    return;\n  }\n  if (path.startsWith("/api/inf/")) {')
 ])
-for name in ("desktop-metrics.ts","desktop-palette.ts","desktop-sidebar.tsx","desktop-frame-dock.tsx","desktop-dock-controls.tsx","official-dock-motion.ts","official-dock-web.tsx"):
+for name in ("desktop-metrics.ts","desktop-palette.ts","desktop-sidebar.tsx","desktop-frame-dock.tsx","desktop-dock-controls.tsx","official-dock-motion.ts","official-dock-web.tsx","dock-chat-projection.ts"):
     updates[root/"apps/mobile/src/features/agents/components"/name]=(here/name).read_text()
 updates[root/"src/termux/dock-status.ts"]=(here/"dock-status.ts").read_text()
 for path,data in updates.items():path.write_text(data)

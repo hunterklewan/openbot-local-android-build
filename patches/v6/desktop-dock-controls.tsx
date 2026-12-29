@@ -8,6 +8,7 @@ type NativeDock={getState():Promise<DockState>;requestPermission():Promise<boole
 const native=NativeModules.OpenBotDock as NativeDock|undefined;
 export function DesktopDockControls({open,onClose,serverId}:{open:boolean;onClose():void;serverId:string}) {
  const p=useDesktopPalette();
+ const statusLabels:Record<string,string>={ready:"เชื่อมต่อแล้ว",legacy:"เชื่อมต่อ backend เดิม",polling:"กำลังเชื่อมต่อ",stale:"รอข้อมูล",auth:"ตรวจสิทธิ์เชื่อมต่อ",unsupported:"backend ไม่รองรับ",push:"รอข้อมูล"};
  const [state,setState]=useState<DockState|null>(null),[names,setNames]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const refresh=useCallback(async()=>{if(native&&Platform.OS==="android")try{setState(await native.getState())}catch{setState(null)}},[]);
  useEffect(()=>{if(open)void refresh()},[open,refresh]);
@@ -30,9 +31,9 @@ export function DesktopDockControls({open,onClose,serverId}:{open:boolean;onClos
  return <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}><View style={styles.backdrop}><View style={[styles.modal,{backgroundColor:p.surface,borderColor:p.border}]}>
   <Text style={{color:p.text,fontSize:19,fontWeight:"800"}}>Floating Dock</Text>
   <Text style={{color:p.secondary,lineHeight:20}}>แถบด้านข้างที่อยู่ต่อเมื่อสลับแอป แสดงเฉพาะชื่อ/สถานะ Agent และกลุ่ม ไม่อ่านหรือกดหน้าจอแอปอื่น</Text>
-  <Text style={{color:p.muted}}>Android permission: {state?.permissionGranted?"Granted":"Not granted"} · {state?.running?"Running":"Stopped"}{state?.sourceStatus?" · "+state.sourceStatus:""}</Text>
+  <Text style={{color:p.muted}}>สิทธิ์แสดงทับแอป: {state?.permissionGranted?"อนุญาตแล้ว":"ยังไม่ได้อนุญาต"} · {state?.running?"กำลังทำงาน":"หยุด"}{state?.sourceStatus?" · "+(statusLabels[state.sourceStatus]??state.sourceStatus):""}</Text>
   {!native?<Text style={{color:p.wait}}>Native overlay ไม่พร้อมใน build นี้</Text>:null}
-  {state?.running?<Text style={{color:p.muted}}>หยุดแล้วเปิดใหม่เพื่อเปลี่ยนการแสดงชื่อ</Text>:<Pressable accessibilityRole="checkbox" accessibilityState={{checked:names}} onPress={()=>setNames(v=>!v)} style={[styles.button,{borderWidth:1,borderColor:p.border}]}><Text style={{color:p.text}}>{names?"☑":"☐"} แสดงชื่อจริง Agent/กลุ่ม (อาจเห็นขณะเปิดแอปอื่น)</Text></Pressable>}
+  {state?.running?<Text style={{color:p.muted}}>หยุดแล้วเปิดใหม่เพื่อเปลี่ยนการแสดงชื่อ</Text>:<Pressable accessibilityRole="checkbox" accessibilityState={{checked:names}} onPress={()=>setNames(v=>!v)} style={[styles.button,{borderWidth:1,borderColor:p.border}]}><Text style={{color:p.text}}>{names?"☑":"☐"} แสดงชื่อจริง Agent/กลุ่ม (จะบล็อกการแคปเฉพาะแถบลอย)</Text></Pressable>}
   {error?<Text style={{color:p.bad}}>{error}</Text>:null}
   {native?state?.running?button("หยุด Floating Dock",()=>void action(()=>native.disable())):button(state?.permissionGranted?"เปิด Floating Dock":"อนุญาตแสดงทับแอปอื่น",()=>void action(enable)):null}
   {button("ปิด",onClose)}
