@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: openbot-local-v62-direct
+  group: openbot-local-v62-selected
   cancel-in-progress: false
 jobs:
   android:
@@ -541,7 +541,7 @@ jobs:
       - name: Frozen dependency gate
         working-directory: source
         run: bun install --frozen-lockfile
-      - name: Verify direct Local profile pairing
+      - name: Verify selected INF connection and direct Local profile pairing
         working-directory: source
         run: bun ../patch-source/patches/v6/direct-inf-test.ts
       - name: Test live state transitions offline

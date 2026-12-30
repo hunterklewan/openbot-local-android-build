@@ -37,3 +37,19 @@ for name in ("desktop-metrics.ts","desktop-palette.ts","desktop-sidebar.tsx","de
 updates[root/"src/termux/dock-status.ts"]=(here/"dock-status.ts").read_text()
 for path,data in updates.items():path.write_text(data)
 print("V6 desktop frame and real authenticated dock status wired.")
+
+# INF-only Local build. Retain all saved records, but never start a legacy
+# background connection. Startup selects the most recently verified INF entry.
+workspace=root/"apps/mobile/src/features/workspace/context/mobile-workspace-context.tsx"
+src=workspace.read_text()
+for old,new in [
+ ('setActiveServerId((current) => current ?? items[0]?.id ?? null);',
+  'const inf = [...items].reverse().find(item => item.url === "http://127.0.0.1:48787");\n        setActiveServerId((current) => inf?.id ?? current ?? items[0]?.id ?? null);'),
+ ('active={foreground && (!othersHeld || config.id === activeServerId)}',
+  'active={foreground && config.id === activeServerId && config.url === "http://127.0.0.1:48787"}'),
+ ('if (!startupFallback.current) return;',
+  'if (!startupFallback.current || localTermuxServersRef.current.some(item => item.id === activeServerId && item.url === "http://127.0.0.1:48787")) return;'),
+]:
+    assert src.count(old)==1,old
+    src=src.replace(old,new)
+workspace.write_text(src)

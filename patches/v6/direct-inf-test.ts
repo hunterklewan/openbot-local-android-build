@@ -5,6 +5,12 @@ const panel=read("agents/components/inf-panel.tsx")
 assert(!/readLocalTermuxServers|\/api\/inf|project|fetch\(/.test(panel))
 assert(panel.includes("secureTextEntry")&&panel.includes("onPress={connect}"))
 const workspace=read("workspace/context/mobile-workspace-context.tsx")
+assert(workspace.includes('active={foreground && config.id === activeServerId && config.url === "http://127.0.0.1:48787"}'))
+const active=workspace.split("localTermuxServers.map((config) =>")[1].split("active={")[1].split("}")[0]
+const enabled=new Function("foreground","config","activeServerId","return "+active)
+assert(!enabled(true,{id:"old",url:"http://127.0.0.1:8787"},"old"))
+assert(enabled(true,{id:"inf",url:"http://127.0.0.1:48787"},"inf"))
+assert(!enabled(true,{id:"inf",url:"http://127.0.0.1:48787"},"old"))
 const transport=read("workspace/model/local-termux-transport.ts")
 const handler=panel.slice(panel.indexOf("async function connect()"),panel.indexOf(" const field="))
 const add=workspace.split("addLocalTermuxServer: async ")[1].split("\n      },")[0]+"\n}"
@@ -19,7 +25,9 @@ const setBusy=()=>{},setError=()=>{},setCredential=x=>credential=x,onClose=()=>c
 const Crypto=crypto,normalizeLoopbackUrl=x=>x,setActiveServerId=x=>selected=x,selectServer=setActiveServerId
 const saveLocalTermuxServer=async c=>saved.push(c),setLocalTermuxServers=()=>{},setServers=()=>{}
 const t=x=>x,isHealthy=x=>x.status==="ok",hasAgentList=x=>Array.isArray(x.agents)
+const isDynamicRecord=x=>typeof x==='object'&&x!==null, AGENT_FOLDERS_CAPABILITY='agent-folders-v1'
 class LocalTermuxTransport {
+ #foldersSupported=false
  constructor(public config){}
  async connect(){
  const request=(path,auth=true)=>{
