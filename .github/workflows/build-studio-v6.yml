@@ -1,14 +1,14 @@
-name: Build OpenBot Local Android V6.2 direct INF
+name: Build OpenBot Local Android V6.3 direct INF
 on:
   workflow_dispatch:
   push:
-    branches: [dot/local-inf-direct-v62]
+    branches: [dot/local-inf-secure-v63]
     paths:
       - .github/workflows/build-studio-v6.yml
 permissions:
   contents: read
 concurrency:
-  group: openbot-local-v62-selected
+  group: openbot-local-v63-selected
   cancel-in-progress: false
 jobs:
   android:
@@ -555,8 +555,8 @@ jobs:
           from pathlib import Path
           p=Path("app.json")
           d=json.loads(p.read_text())
-          d["expo"]["android"]["versionCode"]=9
-          d["expo"]["version"]="1.5.3"
+          d["expo"]["android"]["versionCode"]=10
+          d["expo"]["version"]="1.5.4"
           d["expo"]["orientation"]="default"
           for plugin in d["expo"]["plugins"]:
               if isinstance(plugin,list) and plugin[0]=="expo-build-properties":
@@ -615,7 +615,7 @@ jobs:
           "$bt/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/cert.txt
           grep -F "certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" /tmp/cert.txt
           "$bt/aapt" dump badging "$apk" | tee /tmp/openbot-apk-badging.txt
-          grep -F "package: name='run.openbot.mobile.termux' versionCode='9'" /tmp/openbot-apk-badging.txt
+          grep -F "package: name='run.openbot.mobile.termux' versionCode='10'" /tmp/openbot-apk-badging.txt
           if grep -q "application-debuggable" /tmp/openbot-apk-badging.txt; then echo "Unexpected debuggable release"; exit 1; fi
           python - "$apk" <<'PY'
           import sys,zipfile
@@ -627,15 +627,15 @@ jobs:
               assert "assets/openbot-dock/UPSTREAM_COMMIT" in n, "Official source provenance missing"
           PY
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$apk" "$GITHUB_WORKSPACE/output/OpenBot-Local-V6.2-Direct-INF-arm64.apk"
+          cp "$apk" "$GITHUB_WORKSPACE/output/OpenBot-Local-V6.3-Direct-INF-arm64.apk"
           cp LICENSE NOTICE "$GITHUB_WORKSPACE/output/"
           cp /tmp/openbot-apk-badging.txt "$GITHUB_WORKSPACE/output/"
           cd "$GITHUB_WORKSPACE/output"
-          sha256sum OpenBot-Local-V6.2-Direct-INF-arm64.apk > SHA256SUMS.txt
+          sha256sum OpenBot-Local-V6.3-Direct-INF-arm64.apk > SHA256SUMS.txt
       - name: Save test APK (not a public release)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: openbot-local-v62-direct-inf
+          name: openbot-local-v63-direct-inf
           path: output/
           if-no-files-found: error
           retention-days: 7

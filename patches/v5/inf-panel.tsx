@@ -20,14 +20,23 @@ export function InfPanel({visible,onClose}:{visible:boolean;onClose():void;serve
    const url=endpoint.trim();
    if(url!==INF_URL){setError("ใช้ "+INF_URL+" จาก Backend ใน OpenCode INF");return}
    pending.current=true;setBusy(true);setError("");Keyboard.dismiss();
+   let verified=false;
    try{
      const id=await addLocalTermuxServer({name:"INF",url,token:credential.trim()});
+     verified=true;
      selectServer(id);
      setCredential("");onClose();
      if(router.canDismiss())router.dismissAll();
 
-   }catch{
-     setError("เชื่อมต่อไม่ได้ ตรวจว่า Backend ใน OpenCode INF พร้อม แล้วคัดลอก Token อีกครั้ง");
+   }catch(e){
+     const code=e instanceof Error?e.message:"";
+     const m=/^INF_(HEALTH|ROSTER)_(NETWORK|[0-9]{3})$/.exec(code);
+     setError(verified?"บันทึกแล้ว แต่เลือก INF ไม่สำเร็จ ลองเปิดแอปใหม่":
+       code==="INF_STORAGE"?"ยืนยันสำเร็จ แต่บันทึกใน SecureStore ไม่ได้":
+       code==="INF_ROSTER_401"?"รายชื่อ Agent HTTP 401 · คัดลอก Token ใหม่จาก OpenCode INF":
+       m?(m[1]==="HEALTH"?"ตรวจ Backend":"รายชื่อ Agent")+" · "+(m[2]==="NETWORK"?"ติดต่อไม่ได้":("HTTP "+m[2]+(m[2]==="200"?" · รูปแบบข้อมูลไม่ถูกต้อง":""))):
+       "สร้างโปรไฟล์ INF ไม่สำเร็จ");
+
    }finally{pending.current=false;setBusy(false)}
  }
  const field={borderWidth:1,borderColor:muted,borderRadius:14,padding:14,color:foreground,fontSize:16};

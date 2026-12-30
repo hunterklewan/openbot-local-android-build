@@ -53,3 +53,28 @@ for old,new in [
     assert src.count(old)==1,old
     src=src.replace(old,new)
 workspace.write_text(src)
+
+# Keep protocol IDs intact. Expo rejects ':' in key names before any native I/O.
+model=workspace.parent.parent/"model"
+keys=model/"local-termux-server.ts"
+s=keys.read_text()
+for expr in ("item.id","config.id","id"):
+    old='`${TOKEN_PREFIX}${'+expr+'}`'
+    assert s.count(old)==1
+    s=s.replace(old,"tokenKey("+expr+")")
+s+='\nfunction tokenKey(id: string): string { return TOKEN_PREFIX + id.replace(/:/g, ".colon."); }\n'
+keys.write_text(s)
+src=workspace.read_text()
+for old,new in [
+ ('const id = `termux:${Crypto.randomUUID()}`;', 'const prior = url === "http://127.0.0.1:48787" ? localTermuxServersRef.current.find(c => c.url === url && c.name === name) : undefined;\n        const id = prior?.id ?? `termux:${Crypto.randomUUID()}`;'),
+ ('await saveLocalTermuxServer(config);','try { await saveLocalTermuxServer(config); } catch { throw new Error("INF_STORAGE"); }'),
+ ('const next = [...localTermuxServersRef.current, config];','const next = [...localTermuxServersRef.current.filter(c => c.id !== id), config];')]:
+    assert src.count(old)==1,old
+    src=src.replace(old,new)
+workspace.write_text(src)
+transport=model/"local-termux-transport.ts"
+s=transport.read_text()
+start=s.index('    const response = await this.#fetch("/health", false);')
+end=s.index('    this.#connected = true;',start)
+body=s[start:end].replace('if (!response.ok)', 'stage = "INF_HEALTH_" + response.status;\n    if (!response.ok)').replace('const agents = await', 'stage = "INF_ROSTER_NETWORK";\n    const agents = await').replace('if (agents.status === 401)', 'stage = "INF_ROSTER_" + agents.status;\n    if (agents.status === 401)')
+transport.write_text(s[:start]+'    let stage = "INF_HEALTH_NETWORK";\n    try {\n'+body+'    } catch { throw new Error(stage); }\n'+s[end:])
