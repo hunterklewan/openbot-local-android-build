@@ -1,14 +1,14 @@
-name: Build OpenBot Local Android V6.1 Dock and chat repair
+name: Build OpenBot Local Android V6.2 direct INF
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [dot/local-inf-direct-v62]
     paths:
       - .github/workflows/build-studio-v6.yml
 permissions:
   contents: read
 concurrency:
-  group: openbot-local-v6-desktop
+  group: openbot-local-v62-direct
   cancel-in-progress: false
 jobs:
   android:
@@ -541,6 +541,9 @@ jobs:
       - name: Frozen dependency gate
         working-directory: source
         run: bun install --frozen-lockfile
+      - name: Verify direct Local profile pairing
+        working-directory: source
+        run: bun ../patch-source/patches/v6/direct-inf-test.ts
       - name: Test live state transitions offline
         working-directory: source
         run: bun board-v3-test.ts
@@ -552,8 +555,8 @@ jobs:
           from pathlib import Path
           p=Path("app.json")
           d=json.loads(p.read_text())
-          d["expo"]["android"]["versionCode"]=8
-          d["expo"]["version"]="1.5.2"
+          d["expo"]["android"]["versionCode"]=9
+          d["expo"]["version"]="1.5.3"
           d["expo"]["orientation"]="default"
           for plugin in d["expo"]["plugins"]:
               if isinstance(plugin,list) and plugin[0]=="expo-build-properties":
@@ -609,9 +612,10 @@ jobs:
           apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           test -f "$apk"
           bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/cert.txt
+          grep -F "certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c" /tmp/cert.txt
           "$bt/aapt" dump badging "$apk" | tee /tmp/openbot-apk-badging.txt
-          grep -F "package: name='run.openbot.mobile.termux' versionCode='8'" /tmp/openbot-apk-badging.txt
+          grep -F "package: name='run.openbot.mobile.termux' versionCode='9'" /tmp/openbot-apk-badging.txt
           if grep -q "application-debuggable" /tmp/openbot-apk-badging.txt; then echo "Unexpected debuggable release"; exit 1; fi
           python - "$apk" <<'PY'
           import sys,zipfile
@@ -623,19 +627,17 @@ jobs:
               assert "assets/openbot-dock/UPSTREAM_COMMIT" in n, "Official source provenance missing"
           PY
           mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$apk" "$GITHUB_WORKSPACE/output/OpenBot-Local-V6.1-Official-Dock-arm64.apk"
+          cp "$apk" "$GITHUB_WORKSPACE/output/OpenBot-Local-V6.2-Direct-INF-arm64.apk"
           cp LICENSE NOTICE "$GITHUB_WORKSPACE/output/"
-          cp /tmp/apply-v6-backend.sh "$GITHUB_WORKSPACE/output/"
-          cp "$GITHUB_WORKSPACE/patch-source/patches/v6/README.md" "$GITHUB_WORKSPACE/output/V6-README.md"
           cp /tmp/openbot-apk-badging.txt "$GITHUB_WORKSPACE/output/"
           cd "$GITHUB_WORKSPACE/output"
-          sha256sum OpenBot-Local-V6.1-Official-Dock-arm64.apk apply-v6-backend.sh > SHA256SUMS.txt
+          sha256sum OpenBot-Local-V6.2-Direct-INF-arm64.apk > SHA256SUMS.txt
       - name: Save test APK (not a public release)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: openbot-local-v61-official-dock
+          name: openbot-local-v62-direct-inf
           path: output/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
 
